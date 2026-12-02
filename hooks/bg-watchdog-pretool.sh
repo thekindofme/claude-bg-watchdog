@@ -19,7 +19,6 @@
 set -u
 
 BGWD_INPUT=$(cat)
-export BGWD_INPUT
 
 # Fast path: this hook sits in front of every Bash call, so the overwhelmingly
 # common case (no `sleep` anywhere in the payload) must not pay for a python
@@ -35,7 +34,7 @@ esac
 # of $( ... ) even across a quoted heredoc, and the regexes below contain
 # unbalanced parens inside string literals.
 read -r -d '' BGWD_PY <<'PYEOF' || true
-import json, os, re, sys
+import json, re, sys
 
 INF = float("inf")
 THRESHOLD = 15.0          # policy: total in-loop wait, seconds
@@ -43,7 +42,7 @@ UNCOUNTABLE_MIN = 1.0     # per-pass sleep that makes an uncountable loop suspic
 UNITS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
 
 try:
-    data = json.loads(os.environ.get("BGWD_INPUT", ""))
+    data = json.load(sys.stdin)
 except Exception:
     sys.exit(0)
 if not isinstance(data, dict):
@@ -316,7 +315,7 @@ if global_worst >= THRESHOLD:
     print("unbounded" if global_worst == INF else str(int(global_worst)))
 PYEOF
 
-verdict=$(printf '%s\n' "$BGWD_PY" | python3 - 2>/dev/null)
+verdict=$(python3 -c "$BGWD_PY" <<<"$BGWD_INPUT" 2>/dev/null)
 
 [ -z "$verdict" ] && exit 0
 

@@ -91,11 +91,20 @@ reset_secs() {
     return
   fi
 
-  today=$(date -j -r "$now" +%Y-%m-%d 2>/dev/null) || { echo 0; return; }
-  target=$(date -j -f "%Y-%m-%d %H:%M:%S" "$today $(printf '%02d:%02d:00' "$hh" "$mm")" +%s 2>/dev/null || echo 0)
-  [ "$target" -le 0 ] && { echo 0; return; }
-  [ "$target" -le "$now" ] && target=$((target + 86400))
-  echo $(( target - now + 120 ))          # 2 min past the reset
+  python3 - "$now" "$hh" "$mm" <<'PYTIME'
+from datetime import datetime, timedelta
+import sys
+
+now, hour, minute = map(int, sys.argv[1:])
+try:
+    local = datetime.fromtimestamp(now)
+    target = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if target.timestamp() <= now:
+        target += timedelta(days=1)
+    print(int(target.timestamp()) - now + 120)
+except (ValueError, OverflowError, OSError):
+    print(0)
+PYTIME
 }
 
 # Fresh, genuine subagent death recorded for THIS session -> that text decides.
@@ -107,9 +116,9 @@ ledger_death() {
     sid=$(jq -r '.session_id // ""' <<<"$line" 2>/dev/null)
     [ "$sid" = "$session" ] || continue
     ts=$(jq -r '.ts // ""' <<<"$line" 2>/dev/null)
-    epoch=$(date -j -u -f "%Y-%m-%dT%H:%M:%SZ" "$ts" +%s 2>/dev/null || echo 0)
+    epoch=$(python3 -c 'from datetime import datetime, timezone; import sys; print(int(datetime.strptime(sys.argv[1], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()))' "$ts" 2>/dev/null || echo 0)
     [ "$epoch" -gt 0 ] || continue
-    [ $(( now - epoch )) -le 900 ] || continue        # stale entries do not rewake
+    [ "$epoch" -le "$now" ] && [ $(( now - epoch )) -le 900 ] || continue        # stale entries do not rewake
     sig=$(jq -r '.signal // ""' <<<"$line" 2>/dev/null)
     tail_txt=$(jq -r '.tail // ""' <<<"$line" 2>/dev/null)
     if [ -z "$sig" ] && [ -z "$(classify "$tail_txt")" ]; then
