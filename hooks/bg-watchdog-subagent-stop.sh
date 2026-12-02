@@ -23,15 +23,15 @@
 set -u
 
 input=$(cat)
-export BGWD_INPUT="$input"
 
 last=$(jq -r '.last_assistant_message // ""' <<<"$input" 2>/dev/null)
 
 read -r -d '' BGWD_PY <<'PYEOF' || true
+from collections import deque
 import json, os, re, sys
 
 try:
-    data = json.loads(os.environ.get("BGWD_INPUT", ""))
+    data = json.load(sys.stdin)
 except Exception:
     sys.exit(0)
 if not isinstance(data, dict):
@@ -44,10 +44,10 @@ path = data.get("agent_transcript_path") or ""
 if path and os.path.isfile(path):
     try:
         with open(path, "r", errors="replace") as fh:
-            lines = [ln for ln in fh.read().splitlines() if ln.strip()]
+            lines = deque((ln for ln in fh if ln.strip()), maxlen=25)
     except OSError:
         lines = []
-    for raw in reversed(lines[-25:]):
+    for raw in reversed(lines):
         try:
             rec = json.loads(raw)
         except Exception:
@@ -90,7 +90,7 @@ if verdict:
     print(json.dumps(verdict))
 PYEOF
 
-verdict=$(printf '%s\n' "$BGWD_PY" | python3 - 2>/dev/null)
+verdict=$(python3 -c "$BGWD_PY" <<<"$input" 2>/dev/null)
 [ -z "$verdict" ] && exit 0
 
 signal=$(jq -r '.signal // "unknown"' <<<"$verdict" 2>/dev/null)
