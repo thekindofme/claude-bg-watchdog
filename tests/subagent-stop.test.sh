@@ -75,6 +75,14 @@ run_hook "$HOOK" "$(fixture subagent-no-transcript-genuine.json)"
 it "text-fallback death is labelled distinctly from a structural one"
 assert_eq "$(printf '%s' "$(tail -1 "$(ledger)")" | jq -r '.signal')" "text-anchored"
 
+# Large hook events must reach the analyser even on systems with a small
+# per-environment-string limit.
+reset_ledger
+jq '. + {context: ("x" * 262144)}' "$(fixture subagent-no-transcript-genuine.json)" > "$SANDBOX_HOME/large.json"
+run_hook "$HOOK" "$SANDBOX_HOME/large.json"
+it "large hook event records the death"
+assert_eq "$(ledger_lines)" 1
+
 # --- robustness -----------------------------------------------------------
 reset_ledger
 run_hook "$HOOK" 'not json at all'

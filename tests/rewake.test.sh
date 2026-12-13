@@ -15,7 +15,7 @@ export TZ=Australia/Melbourne
 HOOK_PATH="$HOOKS_DIR/bg-watchdog-rewake.sh"
 
 # epoch_at <HH:MM> on 2026-08-12 local
-epoch_at() { date -j -f "%Y-%m-%d %H:%M:%S" "2026-08-12 $1:00" +%s; }
+epoch_at() { python3 -c 'from datetime import datetime; import sys; print(int(datetime.fromisoformat("2026-08-12 " + sys.argv[1]).timestamp()))' "$1"; }
 
 # secs <fixture> <now-HH:MM> -> prints computed sleep seconds
 secs() {
@@ -60,13 +60,13 @@ expect rewake-empty.json                 14:00 0 "empty final message does not r
 # The Stop hook's own last_assistant_message is the PARENT's text, which stays
 # ordinary when a *subagent* dies; the ledger is the corroborating signal.
 reset_ledger
-printf '%s\n' '{"ts":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'","agent_id":"a1","agent_type":"impl","session_id":"d387054e-5f4a-4162-a360-7012427e42a6","tail":"You'"'"'ve hit your session limit · resets 5pm (Australia/Melbourne)","signal":"apiErrorStatus:429"}' > "$(ledger)"
+printf '%s\n' '{"ts":"'"2026-08-12T04:00:00Z"'","agent_id":"a1","agent_type":"impl","session_id":"d387054e-5f4a-4162-a360-7012427e42a6","tail":"You'"'"'ve hit your session limit · resets 5pm (Australia/Melbourne)","signal":"apiErrorStatus:429"}' > "$(ledger)"
 got="$(secs rewake-normal-stop.json 14:00)"
 it "a fresh genuine ledger death for this session rewakes at its reset time"
 assert_eq "${got:-<none>}" 10920
 
 reset_ledger
-printf '%s\n' '{"ts":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'","agent_id":"a1","agent_type":"audit","session_id":"d387054e-5f4a-4162-a360-7012427e42a6","tail":"31 of 33 entries merely mention rate limit in prose."}' > "$(ledger)"
+printf '%s\n' '{"ts":"'"2026-08-12T04:00:00Z"'","agent_id":"a1","agent_type":"audit","session_id":"d387054e-5f4a-4162-a360-7012427e42a6","tail":"31 of 33 entries merely mention rate limit in prose."}' > "$(ledger)"
 got="$(secs rewake-normal-stop.json 14:00)"
 it "a legacy ledger entry with no genuine signal does not rewake"
 assert_eq "${got:-<none>}" 0
